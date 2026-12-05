@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rs/zerolog/log"
+	"github.com/soerenschneider/flac-mate/internal/image"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/soerenschneider/flac-mate/pkg"
 	"github.com/spf13/cobra"
@@ -96,7 +97,7 @@ func extractCoverForDir(basedir string, filenames []string) error {
 	for _, filename := range filenames {
 		if strings.HasSuffix(strings.ToLower(filename), ".flac") {
 			flacFiles = append(flacFiles, filename)
-		} else if isImage(filepath.Join(basedir, filename)) {
+		} else if image.IsImage(filepath.Join(basedir, filename)) {
 			collectedImages = append(collectedImages, filename)
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -26,14 +27,14 @@ var listPicturesCmd = &cobra.Command{
 	},
 	Short: "Lists all pictures of a flac file",
 	Args:  cobra.ExactArgs(1),
-	RunE:  runListPicture,
+	RunE:  runMetaPictureList,
 }
 
 func init() {
 	metadataCmd.AddCommand(listPicturesCmd)
 }
 
-func runListPicture(cmd *cobra.Command, args []string) error {
+func runMetaPictureList(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 
 	target := args[0]
@@ -46,21 +47,21 @@ func runListPicture(cmd *cobra.Command, args []string) error {
 	return result.Run()
 }
 
-func fetchImages(target string) (*internal.GenericResult[map[string][]internal.FlacImage], error) {
+func fetchImages(target string) (*internal.GenericResult[map[string][]flac.FlacImage], error) {
 	info, err := os.Stat(target)
 	if err != nil {
 		return nil, err
 	}
 
 	tableName := "pictureslist"
-	result := &internal.GenericResult[map[string][]internal.FlacImage]{
+	result := &internal.GenericResult[map[string][]flac.FlacImage]{
 		Operation: tableName,
 		Execute:   picturesListAction,
-		Data:      make(map[string][]internal.FlacImage),
+		Data:      make(map[string][]flac.FlacImage),
 	}
 
 	if !info.IsDir() {
-		images, err := internal.GetFlacImages(target)
+		images, err := flac.GetFlacImages(target)
 		if err != nil {
 			return nil, err
 		}
@@ -78,7 +79,7 @@ func fetchImages(target string) (*internal.GenericResult[map[string][]internal.F
 			return nil
 		}
 
-		images, err := internal.GetFlacImages(path)
+		images, err := flac.GetFlacImages(path)
 		if err != nil {
 			return err
 		}
@@ -95,7 +96,7 @@ func fetchImages(target string) (*internal.GenericResult[map[string][]internal.F
 	return result, nil
 }
 
-func picturesListAction(action *internal.GenericResult[map[string][]internal.FlacImage]) error {
+func picturesListAction(action *internal.GenericResult[map[string][]flac.FlacImage]) error {
 	var flacImageHeaders = []string{
 		"File",
 		"Type",

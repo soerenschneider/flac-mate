@@ -7,8 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -17,14 +18,21 @@ var cleanseCmd = &cobra.Command{
 	Use:   "cleanse [target]",
 	Short: "Cleanse all files",
 	Args:  cobra.ExactArgs(1),
-	RunE:  runCleanse,
+	RunE:  runMetaCleanse,
 }
+
+const (
+	padding  = 2
+	maxWidth = 80
+)
+
+var helpStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#626262")).Render
 
 func init() {
 	metadataCmd.AddCommand(cleanseCmd)
 }
 
-func runCleanse(cmd *cobra.Command, args []string) error {
+func runMetaCleanse(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 
 	target := args[0]
@@ -79,7 +87,7 @@ func collectMetadataForFile(target string) (map[string]map[string]string, error)
 	}
 
 	if !info.IsDir() {
-		fileMetadata, err := internal.FetchMetadata(target, nil, false)
+		fileMetadata, err := flac.FetchMetadata(target, nil, false)
 		if err != nil {
 			return nil, err
 		}
@@ -97,7 +105,7 @@ func collectMetadataForFile(target string) (map[string]map[string]string, error)
 			return nil
 		}
 
-		fileMetadata, err := internal.FetchMetadata(path, nil, false)
+		fileMetadata, err := flac.FetchMetadata(path, nil, false)
 		if err != nil {
 			return err
 		}
@@ -136,7 +144,7 @@ func cleanseAction(action *internal.GenericResult[map[string]map[string]string])
 	}
 
 	for file, data := range action.Data {
-		if err := internal.RemoveMetadata(file, data); err != nil {
+		if err := flac.RemoveMetadata(file, data); err != nil {
 			return err
 		}
 	}

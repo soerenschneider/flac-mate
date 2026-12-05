@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -26,18 +27,18 @@ var delPictureCmd = &cobra.Command{
 	},
 	Short: "Deletes a picture from a flac file",
 	Args:  cobra.ExactArgs(1),
-	RunE:  runDelPicture,
+	RunE:  runMetaPictureDelete,
 }
 
 func init() {
 	metadataCmd.AddCommand(delPictureCmd)
 }
 
-func runDelPicture(cmd *cobra.Command, args []string) error {
+func runMetaPictureDelete(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 
 	target := args[0]
-	action, err := delete(target)
+	action, err := deletePicture(target)
 	if err != nil {
 		return err
 	}
@@ -45,7 +46,7 @@ func runDelPicture(cmd *cobra.Command, args []string) error {
 	return action.Run()
 }
 
-func delete(target string) (*internal.GenericResult[[]string], error) {
+func deletePicture(target string) (*internal.GenericResult[[]string], error) {
 	info, err := os.Stat(target)
 	if err != nil {
 		return nil, err
@@ -104,8 +105,8 @@ func picturesDeleteAction(action *internal.GenericResult[[]string]) error {
 		return nil
 	}
 
-	for _, flac := range action.Data {
-		if err := internal.DeletePictures(flac); err != nil {
+	for _, file := range action.Data {
+		if err := flac.DeletePictures(file); err != nil {
 			return err
 		}
 	}

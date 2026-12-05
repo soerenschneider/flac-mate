@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -44,7 +45,7 @@ func writeMetadata(target string, metadata map[string]string) (*internal.Generic
 	}
 
 	for tag := range metadata {
-		_, found := internal.AllowedTags[tag]
+		_, found := flac.AllowedTags[tag]
 		if !found && !flagMetaWriteForce {
 			return nil, fmt.Errorf("refusing to write unknown tag %q", tag)
 		}
@@ -112,7 +113,7 @@ func writeAction(action *internal.GenericResult[map[string]map[string]string]) e
 	}
 
 	for file, metadata := range action.Data {
-		if err := internal.SetMetadata(file, metadata, flagMetaWriteForce); err != nil {
+		if err := flac.SetMetadata(file, metadata, flagMetaWriteForce); err != nil {
 			return err
 		}
 	}

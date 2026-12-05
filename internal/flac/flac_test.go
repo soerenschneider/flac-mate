@@ -1,4 +1,4 @@
-package internal
+package flac
 
 import (
 	"reflect"
@@ -19,11 +19,11 @@ func TestFetchMetadata(t *testing.T) {
 		{
 			name: "",
 			args: args{
-				filepath: "../test/flacs/tests_populated.flac",
+				filepath: "../../test/flacs/tests_populated.flac",
 				tags:     nil,
 			},
 			want: map[string]string{
-				"_filepath":   "../test/flacs/tests_populated.flac",
+				"_filepath":   "../../test/flacs/tests_populated.flac",
 				"ALBUM":       "Album",
 				"ARTIST":      "Artist",
 				"COMPOSER":    "Composer",

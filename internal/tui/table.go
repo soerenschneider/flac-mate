@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/lipgloss/table"
-	"github.com/soerenschneider/flac-mate/internal"
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/table"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"golang.org/x/term"
 )
 
@@ -125,7 +125,7 @@ func PrintMetadataTable(metadataList []map[string]string) {
 			// Find tracknumber column
 			trackColIndex := -1
 			for idx, header := range headers {
-				if header == internal.TagTrackNumber {
+				if header == flac.TagTrackNumber {
 					trackColIndex = idx
 					break
 				}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -42,7 +43,7 @@ func runRead(cmd *cobra.Command, args []string) error {
 }
 
 func readMetadata(target string, tags []string) (*internal.GenericResult[[]map[string]string], error) {
-	expandedTags, err := internal.ExpandTags(tags)
+	expandedTags, err := flac.ExpandTags(tags)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func readMetadata(target string, tags []string) (*internal.GenericResult[[]map[s
 	}
 
 	if !info.IsDir() {
-		metadata, err := internal.FetchMetadata(target, expandedTags, true)
+		metadata, err := flac.FetchMetadata(target, expandedTags, true)
 		if err != nil {
 			return nil, err
 		}
@@ -76,7 +77,7 @@ func readMetadata(target string, tags []string) (*internal.GenericResult[[]map[s
 			return nil
 		}
 
-		metadata, err := internal.FetchMetadata(path, expandedTags, true)
+		metadata, err := flac.FetchMetadata(path, expandedTags, true)
 		if err != nil {
 			return err
 		}

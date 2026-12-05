@@ -1,4 +1,4 @@
-package internal
+package flac
 
 import (
 	"bytes"
@@ -47,21 +47,21 @@ var AllowedTags = map[string]bool{
 	TagTracksTotal: true,
 }
 
-// FLAC metadata tags mapping
-var MAPPINGS = map[string]string{
-	"a":  TagArtist,
+// FLAC metadata tags mapping - must be ordered
+var TagMappings = map[string]string{
 	"aa": TagAlbumArtist,
-	"b":  TagAlbum,
 	"ba": TagBand,
-	"c":  TagComposer,
 	"cm": TagComment,
+	"nt": TagTracksTotal,
+	"di": TagDiscNumber,
+	"dt": TagDiscsTotal,
+	"a":  TagArtist,
+	"b":  TagAlbum,
+	"c":  TagComposer,
 	"d":  TagDate,
 	"g":  TagGenre,
 	"n":  TagTrackNumber,
-	"nt": TagTracksTotal,
 	"t":  TagTitle,
-	"di": TagDiscNumber,
-	"dt": TagDiscsTotal,
 }
 
 type FlacImage struct {
@@ -346,7 +346,7 @@ func ExpandTag(tag string) (string, error) {
 		return "", nil
 	}
 
-	if expanded, exists := MAPPINGS[strings.ToLower(tag)]; exists {
+	if expanded, exists := TagMappings[strings.ToLower(tag)]; exists {
 		return expanded, nil
 	}
 

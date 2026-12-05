@@ -7,8 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -118,7 +119,7 @@ func getMissingTags(albumMetadata map[string]map[string]string, tags map[string]
 func getFilesWithMissingCovers(albumMetadata map[string]map[string]string) ([]string, error) {
 	missing := make([]string, 0)
 	for file := range albumMetadata {
-		images, err := internal.GetFlacImages(file)
+		images, err := flac.GetFlacImages(file)
 		if err != nil {
 			return nil, err
 		}

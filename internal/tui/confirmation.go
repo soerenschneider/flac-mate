@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/charmbracelet/huh"
+import "charm.land/huh/v2"
 
 func Confirm(prompt string) (bool, error) {
 	var answer bool

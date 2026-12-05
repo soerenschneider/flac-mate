@@ -1,18 +1,18 @@
 package cmd
 
 import (
-	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/spf13/cobra"
 )
 
 var (
-	defaultUniformCmdTags = []string{internal.TagArtist, internal.TagAlbum, internal.TagDate, internal.TagGenre}
-	defaultCleansedTags   = []string{internal.TagArtist, internal.TagAlbum, internal.TagDate, internal.TagGenre, internal.TagTrackNumber, internal.TagTitle, internal.TagDiscNumber}
+	defaultUniformCmdTags = []string{flac.TagArtist, flac.TagAlbum, flac.TagDate, flac.TagGenre}
+	defaultCleansedTags   = []string{flac.TagArtist, flac.TagAlbum, flac.TagDate, flac.TagGenre, flac.TagTrackNumber, flac.TagTitle, flac.TagDiscNumber}
 
 	// these tags are not safe for being set recursively and indicate misusage
 	unsafeRecursiveTags = []string{
-		internal.TagTitle,
-		internal.TagTrackNumber,
+		flac.TagTitle,
+		flac.TagTrackNumber,
 	}
 
 	flagMetaReadTags    []string

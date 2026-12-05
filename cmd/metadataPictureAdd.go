@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/soerenschneider/flac-mate/internal"
+	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -19,7 +20,7 @@ var addPictureCmd = &cobra.Command{
 	},
 	Short: "Adds a picture to a flac file",
 	Args:  cobra.ExactArgs(1),
-	RunE:  runAddPicture,
+	RunE:  runMetaPictureAdd,
 }
 
 func init() {
@@ -27,7 +28,7 @@ func init() {
 	addPictureCmd.Flags().StringVarP(&flagMetaPictureFile, "picture", "p", "", "Picture file to add to the flac")
 }
 
-func runAddPicture(cmd *cobra.Command, args []string) error {
+func runMetaPictureAdd(cmd *cobra.Command, args []string) error {
 	cmd.SilenceUsage = true
 
 	target := args[0]
@@ -106,7 +107,7 @@ func picturesAddAction(action *internal.GenericResult[addImageOp]) error {
 	}
 
 	for _, file := range action.Data.Files {
-		if err := internal.SetPicture(file, action.Data.ImageFile); err != nil {
+		if err := flac.SetPicture(file, action.Data.ImageFile); err != nil {
 			return err
 		}
 	}
