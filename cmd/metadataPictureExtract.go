@@ -31,7 +31,6 @@ var metaPictureExtractCmd = &cobra.Command{
 
 func init() {
 	metadataCmd.AddCommand(metaPictureExtractCmd)
-	metaPictureExtractCmd.Flags().StringVarP(&flagMetaPictureFile, "picture", "p", "", "Picture file to add to the flac")
 }
 
 func runMetaPictureExtract(cmd *cobra.Command, args []string) error {
@@ -39,15 +38,19 @@ func runMetaPictureExtract(cmd *cobra.Command, args []string) error {
 
 	target := pkg.GetExpandedFile(args[0])
 
-	if info, err := os.Stat(target); err != nil || !info.IsDir() {
+	info, err := os.Stat(target)
+	if err != nil {
 		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a directory", target)
 	}
 
 	target = strings.TrimSuffix(target, "/")
 
 	// Walk directories in reverse order (bottom-up)
 	var dirs []string
-	err := filepath.Walk(target, func(path string, info os.FileInfo, err error) error {
+	err = filepath.Walk(target, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}

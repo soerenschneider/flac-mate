@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	filepathpkg "path/filepath"
 	"strconv"
 	"strings"
 
@@ -75,8 +77,46 @@ type FlacImage struct {
 	Size        string
 }
 
+// MultiValueSeparator joins the values of tags that occur more than once in a file.
+const MultiValueSeparator = "; "
+
+// runMetaflac executes metaflac with the given args and returns stdout. op is only used for error messages.
+func runMetaflac(op string, args ...string) ([]byte, error) {
+	cmd := exec.Command("metaflac", args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	output, err := cmd.Output()
+	if err != nil {
+		var exitError *exec.ExitError
+		if errors.As(err, &exitError) {
+			stderrOutput := strings.TrimSpace(stderr.String())
+			if stderrOutput != "" {
+				return nil, fmt.Errorf("metaflac %s failed (exit code %d): %s", op, exitError.ExitCode(), stderrOutput)
+			}
+			return nil, fmt.Errorf("metaflac %s failed with exit code %d", op, exitError.ExitCode())
+		}
+		return nil, fmt.Errorf("metaflac %s failed to execute: %w", op, err)
+	}
+	return output, nil
+}
+
+// padTrackNumber zero-pads track numbers to 2 digits, also for the "3/12" notation.
+func padTrackNumber(value string) string {
+	num, total, hasTotal := strings.Cut(value, "/")
+	n, err := strconv.Atoi(strings.TrimSpace(num))
+	if err != nil {
+		return value
+	}
+	if hasTotal {
+		return fmt.Sprintf("%02d/%s", n, strings.TrimSpace(total))
+	}
+	return fmt.Sprintf("%02d", n)
+}
+
 // FetchMetadata fetches metadata for a given file path.
-// The metadata is returned as a map[string]string.
+// The metadata is returned as a map[string]string. Tag names are normalized to upper case
+// (Vorbis comment names are case-insensitive) and the values of tags that occur multiple
+// times are joined with MultiValueSeparator.
 func FetchMetadata(filepath string, tags []string, includeFile bool) (map[string]string, error) {
 	_, err := os.Stat(filepath)
 	if err != nil {
@@ -93,48 +133,27 @@ func FetchMetadata(filepath string, tags []string, includeFile bool) (map[string
 	}
 	args = append(args, filepath)
 
-	// Execute metaflac command
-	cmd := exec.Command("metaflac", args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	output, err := cmd.Output()
+	output, err := runMetaflac("read", args...)
 	if err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
-			stderrOutput := strings.TrimSpace(stderr.String())
-			if stderrOutput != "" {
-				return nil, fmt.Errorf("metaflac remove failed (exit code %d): %s", exitError.ExitCode(), stderrOutput)
-			}
-			return nil, fmt.Errorf("metaflac remove failed with exit code %d", exitError.ExitCode())
-		}
-		return nil, fmt.Errorf("metaflac remove failed to execute: %v", err)
+		return nil, err
 	}
 
-	// Parse output
-	lines := strings.Split(string(output), "\n")
 	metadata := make(map[string]string)
-
-	for _, line := range lines {
+	for _, line := range strings.Split(string(output), "\n") {
 		line = strings.TrimSpace(line)
-		if !strings.Contains(line, "=") {
+		tag, value, found := strings.Cut(line, "=")
+		if !found || tag == "" || value == "" {
 			continue
 		}
 
-		index := strings.Index(line, "=")
-		tag := line[:index]
-		//tag := strings.ToLower(line[:index])
-		value := line[index+1:]
-
-		if value == "" {
-			continue
+		tag = strings.ToUpper(tag)
+		if tag == TagTrackNumber {
+			value = padTrackNumber(value)
 		}
 
-		// Special handling for tracknumber - zero-pad to 2 digits
-		if tag == "TRACKNUMBER" {
-			if num, err := strconv.Atoi(value); err == nil {
-				metadata[tag] = fmt.Sprintf("%02d", num)
-			} else {
-				metadata[tag] = value
+		if existing, ok := metadata[tag]; ok {
+			if existing != value {
+				metadata[tag] = existing + MultiValueSeparator + value
 			}
 		} else {
 			metadata[tag] = value
@@ -165,29 +184,30 @@ func RemoveMetadata(filepath string, data map[string]string) error {
 	}
 
 	removeArgs = append(removeArgs, filepath)
-	cmd := exec.Command("metaflac", removeArgs...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
-			stderrOutput := strings.TrimSpace(stderr.String())
-			if stderrOutput != "" {
-				return fmt.Errorf("metaflac remove failed (exit code %d): %s",
-					exitError.ExitCode(), stderrOutput)
-			}
-			return fmt.Errorf("metaflac remove failed with exit code %d",
-				exitError.ExitCode())
-		}
-		return fmt.Errorf("metaflac remove failed to execute: %v", err)
-	}
-
-	return nil
+	_, err = runMetaflac("remove", removeArgs...)
+	return err
 }
 
-// SetMetadata writes/overwrites a metadata value for a given file.
+// NormalizeTag expands short notations (e.g. "%a") and upper-cases the tag name.
+func NormalizeTag(tag string) (string, error) {
+	if strings.HasPrefix(tag, "%") {
+		expanded, err := ExpandTag(strings.TrimPrefix(tag, "%"))
+		if err != nil {
+			return "", err
+		}
+		tag = expanded
+	}
+	tag = strings.ToUpper(strings.TrimSpace(tag))
+	if tag == "" {
+		return "", errors.New("empty tag name")
+	}
+	return tag, nil
+}
+
+// SetMetadata writes/overwrites metadata values for a given file. An empty value deletes the tag.
+// Removing the old and setting the new values happens in a single metaflac invocation, so a
+// failure does not leave the file with the old values removed but the new ones missing.
 func SetMetadata(filepath string, data map[string]string, force bool) error {
-	fmt.Println(force)
 	if len(data) == 0 {
 		return errors.New("no data provided")
 	}
@@ -197,114 +217,89 @@ func SetMetadata(filepath string, data map[string]string, force bool) error {
 		return err
 	}
 
-	var removeArgs []string
-	for tag := range data {
-		if strings.HasPrefix(tag, "%") {
-			var err error
-			tag, err = ExpandTag(tag)
-			if err != nil {
-				return err
-			}
-		}
-		tag = strings.ToUpper(tag)
-
-		removeArgs = append(removeArgs, fmt.Sprintf("--remove-tag=%s", tag))
-	}
-
-	removeArgs = append(removeArgs, filepath)
-	cmd := exec.Command("metaflac", removeArgs...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
-			stderrOutput := strings.TrimSpace(stderr.String())
-			if stderrOutput != "" {
-				return fmt.Errorf("metaflac remove failed (exit code %d): %s",
-					exitError.ExitCode(), stderrOutput)
-			}
-			return fmt.Errorf("metaflac remove failed with exit code %d",
-				exitError.ExitCode())
-		}
-		return fmt.Errorf("metaflac remove failed to execute: %v", err)
-	}
-
-	var setArgs []string
+	normalized := make(map[string]string, len(data))
 	for tag, value := range data {
-		if strings.HasPrefix(tag, "%") {
-			var err error
-			tag, err = ExpandTag(tag)
-			if err != nil {
-				return err
-			}
+		tag, err := NormalizeTag(tag)
+		if err != nil {
+			return err
 		}
+		if _, found := AllowedTags[tag]; !found && !force {
+			return fmt.Errorf("refusing to write unknown tag %q", tag)
+		}
+		normalized[tag] = value
+	}
 
-		// only write values that are non-empty
+	var args []string
+	for tag := range normalized {
+		args = append(args, fmt.Sprintf("--remove-tag=%s", tag))
+	}
+	for tag, value := range normalized {
 		if strings.TrimSpace(value) != "" {
-			_, found := AllowedTags[tag]
-			if !found && !force {
-				return fmt.Errorf("refusing to write unknown tag %q", tag)
-			}
-
-			setArgs = append(setArgs, fmt.Sprintf("--set-tag=%s=%s", tag, value))
+			args = append(args, fmt.Sprintf("--set-tag=%s=%s", tag, value))
 		}
 	}
-	setArgs = append(setArgs, filepath)
+	args = append(args, filepath)
 
-	cmd = exec.Command("metaflac", setArgs...)
-	stderr = bytes.Buffer{}
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
-			stderrOutput := strings.TrimSpace(stderr.String())
-			if stderrOutput != "" {
-				return fmt.Errorf("metaflac set failed (exit code %d): %s",
-					exitError.ExitCode(), stderrOutput)
-			}
-			return fmt.Errorf("metaflac set failed with exit code %d",
-				exitError.ExitCode())
-		}
-		return fmt.Errorf("metaflac set failed to execute: %v", err)
-	}
-
-	return nil
+	_, err = runMetaflac("write", args...)
+	return err
 }
 
-// SetPicture deletes all pictures and then writes the specified picture for a given file.
+// withTempCopy runs fn on a temporary copy of path and only replaces the original if fn succeeds.
+func withTempCopy(path string, fn func(tmp string) error) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+
+	src, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+
+	tmp, err := os.CreateTemp(filepathpkg.Dir(path), ".flac-mate-*.flac")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+
+	if _, err := io.Copy(tmp, src); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpName, info.Mode().Perm()); err != nil {
+		return err
+	}
+
+	if err := fn(tmpName); err != nil {
+		return err
+	}
+
+	return os.Rename(tmpName, path)
+}
+
+// SetPicture replaces all pictures of a given file with the specified picture. The operation
+// is performed on a temporary copy so the original pictures survive a failed import.
 func SetPicture(flacFilePath string, pictureFilePath string) error {
 	isValid, _, _, err := pkg.IsValidImage(pictureFilePath)
+	if err != nil {
+		return err
+	}
 	if !isValid {
-		return err
+		return fmt.Errorf("%s is not a valid jpeg or png image", pictureFilePath)
 	}
 
-	if err := DeletePictures(flacFilePath); err != nil {
-		return err
-	}
-
-	args := []string{
-		fmt.Sprintf("--import-picture-from=%s", pictureFilePath),
-		flacFilePath,
-	}
-
-	cmd := exec.Command("metaflac", args...)
-	stderr := bytes.Buffer{}
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
-			stderrOutput := strings.TrimSpace(stderr.String())
-			if stderrOutput != "" {
-				return fmt.Errorf("metaflac set failed (exit code %d): %s", exitError.ExitCode(), stderrOutput)
-			}
-			return fmt.Errorf("metaflac set failed with exit code %d", exitError.ExitCode())
+	return withTempCopy(flacFilePath, func(tmp string) error {
+		if err := DeletePictures(tmp); err != nil {
+			return err
 		}
-		return fmt.Errorf("metaflac set failed to execute: %v", err)
-	}
-
-	return nil
+		_, err := runMetaflac("import picture", fmt.Sprintf("--import-picture-from=%s", pictureFilePath), tmp)
+		return err
+	})
 }
 
 // DeletePictures deletes all pictures from a given flac
@@ -314,29 +309,8 @@ func DeletePictures(filepath string) error {
 		return err
 	}
 
-	args := []string{
-		"--remove",
-		"--block-type=PICTURE",
-		filepath,
-	}
-
-	cmd := exec.Command("metaflac", args...)
-	stderr := bytes.Buffer{}
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
-			stderrOutput := strings.TrimSpace(stderr.String())
-			if stderrOutput != "" {
-				return fmt.Errorf("metaflac set failed (exit code %d): %s", exitError.ExitCode(), stderrOutput)
-			}
-			return fmt.Errorf("metaflac set failed with exit code %d", exitError.ExitCode())
-		}
-		return fmt.Errorf("metaflac set failed to execute: %v", err)
-	}
-
-	return nil
+	_, err = runMetaflac("remove pictures", "--remove", "--block-type=PICTURE", filepath)
+	return err
 }
 
 // ExpandTag expands the given tag from short notation to long notation.
@@ -346,7 +320,7 @@ func ExpandTag(tag string) (string, error) {
 		return "", nil
 	}
 
-	if expanded, exists := TagMappings[strings.ToLower(tag)]; exists {
+	if expanded, exists := TagMappings[strings.ToLower(strings.TrimPrefix(tag, "%"))]; exists {
 		return expanded, nil
 	}
 

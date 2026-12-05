@@ -44,12 +44,19 @@ func writeMetadata(target string, metadata map[string]string) (*internal.Generic
 		return nil, err
 	}
 
-	for tag := range metadata {
-		_, found := flac.AllowedTags[tag]
-		if !found && !flagMetaWriteForce {
+	// normalize short notations ("%a") and casing before validating the tags
+	normalized := make(map[string]string, len(metadata))
+	for tag, value := range metadata {
+		tag, err := flac.NormalizeTag(tag)
+		if err != nil {
+			return nil, err
+		}
+		if _, found := flac.AllowedTags[tag]; !found && !flagMetaWriteForce {
 			return nil, fmt.Errorf("refusing to write unknown tag %q", tag)
 		}
+		normalized[tag] = value
 	}
+	metadata = normalized
 
 	action := &internal.GenericResult[map[string]map[string]string]{
 		Operation: "write",

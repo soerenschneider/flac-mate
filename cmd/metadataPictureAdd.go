@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"github.com/soerenschneider/flac-mate/internal"
 	"github.com/soerenschneider/flac-mate/internal/flac"
 	"github.com/soerenschneider/flac-mate/internal/tui"
+	"github.com/soerenschneider/flac-mate/pkg"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +28,7 @@ var addPictureCmd = &cobra.Command{
 func init() {
 	metadataCmd.AddCommand(addPictureCmd)
 	addPictureCmd.Flags().StringVarP(&flagMetaPictureFile, "picture", "p", "", "Picture file to add to the flac")
+	_ = addPictureCmd.MarkFlagRequired("picture")
 }
 
 func runMetaPictureAdd(cmd *cobra.Command, args []string) error {
@@ -41,6 +44,15 @@ func runMetaPictureAdd(cmd *cobra.Command, args []string) error {
 }
 
 func addPicture(target string, picture string) (*internal.GenericResult[addImageOp], error) {
+	// validate the picture before asking for confirmation
+	isValid, _, _, err := pkg.IsValidImage(picture)
+	if err != nil {
+		return nil, err
+	}
+	if !isValid {
+		return nil, fmt.Errorf("%s is not a valid jpeg or png image", picture)
+	}
+
 	info, err := os.Stat(target)
 	if err != nil {
 		return nil, err

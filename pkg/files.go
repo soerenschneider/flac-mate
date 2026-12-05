@@ -1,14 +1,16 @@
 package pkg
 
 import (
-	"os/user"
+	"os"
 	"path/filepath"
 	"strings"
 )
 
 func GetExpandedFile(filename string) string {
-	usr, _ := user.Current()
-	dir := usr.HomeDir
+	dir, err := os.UserHomeDir()
+	if err != nil {
+		return filename
+	}
 
 	if strings.HasPrefix(filename, "~/") {
 		return filepath.Join(dir, filename[2:])
