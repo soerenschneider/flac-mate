@@ -9,7 +9,7 @@ generate:
 	go generate  ./...
 
 install: build
-	cp sc ~/bin/
+	cp $(BINARY_NAME) ~/bin/
 
 tests:
 	go test ./... -race -covermode=atomic -coverprofile=coverage.out
@@ -24,19 +24,19 @@ build: version-info generate
 	CGO_ENABLED=0 go build -ldflags="-w -X '$(MODULE)/internal.BuildVersion=${VERSION}' -X '$(MODULE)/internal.CommitHash=${COMMIT_HASH}'" -o $(BINARY_NAME) .
 
 release: clean version-info cross-build
-	sha256sum $(BUILD_DIR)/sc-* > $(CHECKSUM_FILE)
+	sha256sum $(BUILD_DIR)/$(BINARY_NAME)-* > $(CHECKSUM_FILE)
 
 signed-release: release
 	pass keys/signify/github | signify -S -s $(SIGNATURE_KEYFILE) -m $(CHECKSUM_FILE)
-	gh-upload-assets -o soerenschneider -r sc -f ~/.gh-token builds
+	gh-upload-assets -o soerenschneider -r $(BINARY_NAME) -f ~/.gh-token builds
 
 cross-build: version-info
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0       go build -ldflags="-w -X '$(MODULE)/internal.BuildVersion=${VERSION}' -X '$(MODULE)/internal.CommitHash=${COMMIT_HASH}'" -o $(BUILD_DIR)/$(BINARY_NAME)-linux-amd64    .
 	GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -ldflags="-w -X '$(MODULE)/internal.BuildVersion=${VERSION}' -X '$(MODULE)/internal.CommitHash=${COMMIT_HASH}'" -o $(BUILD_DIR)/$(BINARY_NAME)-linux-armv6    .
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0       go build -ldflags="-w -X '$(MODULE)/internal.BuildVersion=${VERSION}' -X '$(MODULE)/internal.CommitHash=${COMMIT_HASH}'" -o $(BUILD_DIR)/$(BINARY_NAME)-linux-aarch64  .
 
-docker-build:
-	docker build -t "$(DOCKER_PREFIX)/sc-server" .
+docker-build: version-info
+	docker build --build-arg VERSION="$(VERSION)" --build-arg COMMIT_HASH="$(COMMIT_HASH)" -t "$(DOCKER_PREFIX)/$(BINARY_NAME)" .
 
 version-info:
 	$(eval VERSION := $(shell git describe --tags --abbrev=0 || echo "dev"))
@@ -52,7 +52,4 @@ pre-commit-init:
 pre-commit-update:
 	pre-commit autoupdate
 
-.PHONY: docs
-docs:
-	rm -rf docs/cli/*.md
-	go run -tags=docgen main.go docs
+.PHONY: generate install tests clean build release signed-release cross-build docker-build version-info fmt pre-commit-init pre-commit-update
